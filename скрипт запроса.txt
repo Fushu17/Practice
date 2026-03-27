@@ -1,0 +1,37 @@
+WITH material_prices AS (
+    SELECT DISTINCT ON (material_id)
+        material_id,
+        price_per_unit
+    FROM material_batches
+    ORDER BY material_id, receipt_date DESC
+),
+order_material_cost AS (
+    SELECT 
+        oi.order_id,
+        SUM(oi.quantity * s.consumption_rate * COALESCE(mp.price_per_unit, 0)) AS total_material_cost
+    FROM order_items oi
+    JOIN products p ON p.id = oi.product_id
+    JOIN specifications s ON s.product_id = p.id
+    LEFT JOIN material_prices mp ON mp.material_id = s.material_id
+    GROUP BY oi.order_id
+),
+order_item_cost AS (
+    SELECT 
+        order_id,
+        SUM(quantity * price_at_order) AS total_products_cost
+    FROM order_items
+    GROUP BY order_id
+)
+SELECT 
+    o.id AS order_id,
+    o.order_number,
+    c.name AS customer_name,
+    o.order_date,
+    COALESCE(oic.total_products_cost, 0) AS products_cost,
+    COALESCE(omc.total_material_cost, 0) AS material_cost,
+    COALESCE(oic.total_products_cost, 0) + COALESCE(omc.total_material_cost, 0) AS total_order_cost
+FROM orders o
+LEFT JOIN contractors c ON c.id = o.customer_id
+LEFT JOIN order_item_cost oic ON oic.order_id = o.id
+LEFT JOIN order_material_cost omc ON omc.order_id = o.id
+ORDER BY o.order_date DESC;
